@@ -46,9 +46,11 @@ export const AuthGate: React.FC = () => {
         </svg>
 
         <div className="relative z-10 flex items-center gap-3">
-          <svg width="42" height="38" viewBox="0 0 40 36" fill="none" aria-hidden="true">
-            <path d="M5 3H25L29 8L25 14L31 20L25 33H3L7 25H20L22 21H9L12 14H20L21 10H3L5 3Z" fill="#B51E26" />
-          </svg>
+          <img
+            src="/brawl-logo.png"
+            alt="BRAWL Pro Team"
+            className="w-12 h-12 rounded-full object-contain bg-white p-0.5 shrink-0"
+          />
           <div>
             <div className="font-display italic font-extrabold text-2xl tracking-tight leading-none text-white">BRAWL</div>
             <div className="font-display italic font-bold text-[11px] tracking-[0.16em] text-neutral-300 mt-0.5">

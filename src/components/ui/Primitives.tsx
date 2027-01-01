@@ -3,10 +3,11 @@ import { X, AlertTriangle, CheckCircle2, Clock, Ban, ShieldAlert } from 'lucide-
 
 export const BrawlLogo: React.FC<{ compact?: boolean }> = ({ compact }) => (
   <div className="flex items-center gap-2.5 select-none">
-    <svg width="34" height="32" viewBox="0 0 40 36" fill="none" aria-hidden="true" className="shrink-0">
-      <path d="M5 3H25L29 8L25 14L31 20L25 33H3L7 25H20L22 21H9L12 14H20L21 10H3L5 3Z" fill="#8E161C" className="dark:fill-[#C8A24B]" />
-      <path d="M12 14H20L18 21H9L12 14Z" fill="#5E0B10" className="dark:fill-[#9A7A2E]" />
-    </svg>
+    <img
+      src="/brawl-logo.png"
+      alt="BRAWL Pro Team"
+      className="w-10 h-10 rounded-full object-contain bg-white p-0.5 shrink-0 ring-1 ring-black/10"
+    />
     {!compact && (
       <div className="leading-none">
         <div className="font-display italic font-extrabold text-[22px] tracking-tight text-[var(--text-primary)] leading-[0.9]">
