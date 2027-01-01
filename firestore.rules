@@ -459,10 +459,50 @@ service cloud.firestore {
         && isOptStr(d, 'actorName', 120);
     }
 
+    function isValidCampRegistration(d) {
+      return isStr(d.fullName, 2, 120)
+        && isStr(d.phone, 6, 40)
+        && d.program in ['Boxing', 'Kick Boxing', 'Muaythai', 'Kick Striking', 'Silat', 'Championship 2027']
+        && d.experience in ['Pemula', 'Menengah', 'Atlet / Berpengalaman']
+        && d.status in ['Pending', 'Approved', 'Rejected']
+        && (d.createdAt is timestamp)
+        && (d.updatedAt is timestamp)
+        && isOptStr(d, 'email', 160)
+        && isOptNum(d, 'age', 5, 95)
+        && (!('gender' in d) || d.gender in ['Male', 'Female'])
+        && isOptStr(d, 'clubOrigin', 120)
+        && isOptStr(d, 'weightClass', 60)
+        && isOptStr(d, 'notes', 800)
+        && isOptStr(d, 'reviewedBy', 120)
+        && (!('reviewedAt' in d) || d.reviewedAt is timestamp)
+        && isOptStr(d, 'adminNotes', 500)
+        && isOptStr(d, 'linkedParticipantId', 128);
+    }
+
     // Startup connection check document (no PII)
     match /test/connection {
       allow get: if true;
       allow write: if false;
+    }
+
+    // Public camp / event registration requests (create-only for public; PII read/manage strictly for staff)
+    match /camp_registrations/{requestId} {
+      allow get: if isValidId(requestId) && isStaffReader();
+      allow list: if isStaffReader();
+      allow create: if isValidId(requestId)
+        && isValidCampRegistration(incoming())
+        && incoming().status == 'Pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().keys().hasAll(['fullName', 'phone', 'program', 'experience', 'status', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['fullName', 'phone', 'email', 'age', 'gender', 'program', 'experience', 'clubOrigin', 'weightClass', 'notes', 'status', 'createdAt', 'updatedAt']);
+      allow update: if isVerified() && isValidId(requestId)
+        && canManageParticipants()
+        && isValidCampRegistration(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewedBy', 'reviewedAt', 'adminNotes', 'linkedParticipantId', 'updatedAt']);
+      allow delete: if isVerified() && isValidId(requestId) && canManageParticipants();
     }
 
     // User profiles & RBAC

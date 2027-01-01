@@ -14,20 +14,124 @@ import {
   UserPlus,
   Plus,
   Database,
+  Inbox,
+  Check,
+  XCircle,
+  Trash2,
+  Phone,
 } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import { useApp } from '../../context/AppContext.tsx';
 import { canAccessModule, canEditModule, formatIDR, formatRelativeTime } from '../../lib/constants.ts';
+import {
+  reviewCampRegistration,
+  deleteCampRegistration,
+  upsertSubItem,
+} from '../../lib/firestore-service.ts';
+import type { CampRegistrationRecord } from '../../types/index.ts';
 import { Button, EmptyState, KpiCard, StatusLabel } from '../ui/Primitives.tsx';
 import { SeedDataModal } from '../modals/SeedDataModal.tsx';
 
 export const DashboardView: React.FC = () => {
-  const { profile, activeEvent, events, bundle, setActiveModule } = useApp();
+  const {
+    profile,
+    activeEvent,
+    events,
+    bundle,
+    campRegistrations,
+    refreshRegistrations,
+    refreshBundle,
+    notify,
+    setActiveModule,
+  } = useApp();
   const [seedOpen, setSeedOpen] = useState(false);
+  const [reqFilter, setReqFilter] = useState<'Pending' | 'Approved' | 'All'>('Pending');
+  const [busyReqId, setBusyReqId] = useState<string | null>(null);
 
   const role = profile?.role || 'committee_member';
   const canFinance = canAccessModule(role, 'finance');
   const canCreateEvent = canEditModule(role, 'events');
+  const canManageReq = canEditModule(role, 'participants');
+
+  const pendingReqCount = campRegistrations.filter((r) => r.status === 'Pending').length;
+  const visibleRequests = campRegistrations.filter((r) =>
+    reqFilter === 'All' ? true : r.status === reqFilter
+  );
+
+  const handleApproveRequest = async (req: CampRegistrationRecord) => {
+    if (!profile) return;
+    setBusyReqId(req.id);
+    try {
+      let linkedId = req.linkedParticipantId;
+      if (activeEvent && !linkedId) {
+        linkedId = await upsertSubItem(
+          activeEvent.id,
+          'participants',
+          'prt',
+          {
+            fullName: req.fullName.slice(0, 120),
+            gender: req.gender || 'Male',
+            clubName: (req.clubOrigin || 'Brawl Boxing Camp').slice(0, 120),
+            coachName: '',
+            category: (req.program === 'Championship 2027' ? 'Amateur Open' : req.program).slice(0, 80),
+            weightClass: (req.weightClass || '-').slice(0, 60),
+            experience: (req.experience || 'Pemula').slice(0, 80),
+            registrationDate: new Date().toISOString().slice(0, 10),
+            registrationStatus: 'Confirmed',
+            verificationStatus: 'Verified',
+            medicalStatus: 'Pending',
+          },
+          profile.uid,
+          undefined,
+          profile.displayName,
+          'Participants',
+          `Approved online registration: ${req.fullName}`
+        );
+      }
+      await reviewCampRegistration(req.id, 'Approved', profile.displayName, undefined, linkedId);
+      await Promise.all([refreshRegistrations(), activeEvent ? refreshBundle() : Promise.resolve()]);
+      notify(
+        activeEvent
+          ? `${req.fullName} disetujui & ditambahkan ke Daftar Peserta.`
+          : `${req.fullName} berhasil disetujui.`,
+        'success'
+      );
+    } catch (err) {
+      console.error(err);
+      notify('Gagal menyetujui request peserta.', 'error');
+    } finally {
+      setBusyReqId(null);
+    }
+  };
+
+  const handleRejectRequest = async (req: CampRegistrationRecord) => {
+    if (!profile) return;
+    setBusyReqId(req.id);
+    try {
+      await reviewCampRegistration(req.id, 'Rejected', profile.displayName);
+      await refreshRegistrations();
+      notify(`Request ${req.fullName} ditolak.`, 'info');
+    } catch (err) {
+      console.error(err);
+      notify('Gagal menolak request peserta.', 'error');
+    } finally {
+      setBusyReqId(null);
+    }
+  };
+
+  const handleDeleteRequest = async (req: CampRegistrationRecord) => {
+    setBusyReqId(req.id);
+    try {
+      await deleteCampRegistration(req.id);
+      await refreshRegistrations();
+      notify(`Request ${req.fullName} dihapus.`, 'info');
+    } catch (err) {
+      console.error(err);
+      notify('Gagal menghapus request peserta.', 'error');
+    } finally {
+      setBusyReqId(null);
+    }
+  };
 
   const stats = useMemo(() => {
     const totalAthletes = bundle.participants.length;
@@ -266,6 +370,177 @@ export const DashboardView: React.FC = () => {
           <span className="font-bold text-[var(--text-primary)] tabular-nums">{stats.committeeCount}</span>
         </div>
       </div>
+
+      {/* Request Peserta Masuk (from public website Gabung Camp form) */}
+      <section className="bg-[var(--surface-card)] border border-[var(--border-subtle)] rounded-xl p-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg brawl-gradient text-white flex items-center justify-center shrink-0">
+              <Inbox className="w-4 h-4" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="font-display font-bold text-xl text-[var(--text-primary)] leading-none">
+                  Request Peserta Masuk
+                </h2>
+                <span
+                  className={`px-2 py-0.5 text-[10px] font-bold rounded-full tabular-nums ${
+                    pendingReqCount > 0
+                      ? 'bg-[#b40000] text-white'
+                      : 'bg-[var(--surface-subtle)] text-[var(--text-muted)]'
+                  }`}
+                >
+                  {pendingReqCount} menunggu
+                </span>
+              </div>
+              <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                Pendaftaran dari formulir <strong>Gabung Camp</strong> di halaman utama website.
+              </p>
+            </div>
+          </div>
+
+          <div className="inline-flex items-center p-0.5 bg-[var(--surface-subtle)] rounded-lg self-start sm:self-auto">
+            {(
+              [
+                { id: 'Pending', label: `Menunggu (${pendingReqCount})` },
+                { id: 'Approved', label: 'Disetujui' },
+                { id: 'All', label: `Semua (${campRegistrations.length})` },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setReqFilter(tab.id)}
+                className={`px-2.5 py-1 text-[11px] font-semibold rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                  reqFilter === tab.id
+                    ? 'bg-[var(--surface-card)] text-[var(--text-primary)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {visibleRequests.length === 0 ? (
+          <div className="py-7 text-center text-xs text-[var(--text-muted)] border border-dashed border-[var(--border-subtle)] rounded-lg">
+            {reqFilter === 'Pending'
+              ? 'Belum ada request pendaftaran baru yang menunggu verifikasi.'
+              : 'Belum ada data pendaftaran pada filter ini.'}
+          </div>
+        ) : (
+          <div className="overflow-x-auto border-t border-[var(--border-subtle)]">
+            <table className="w-full text-left text-xs min-w-[680px]">
+              <thead>
+                <tr className="text-[11px] text-[var(--text-muted)] border-b border-[var(--border-subtle)]">
+                  <th className="py-2.5 pr-3 font-semibold">Calon Peserta</th>
+                  <th className="py-2.5 px-3 font-semibold">Program &amp; Level</th>
+                  <th className="py-2.5 px-3 font-semibold">Kontak</th>
+                  <th className="py-2.5 px-3 font-semibold">Catatan / Asal</th>
+                  <th className="py-2.5 px-3 font-semibold">Status</th>
+                  {canManageReq && <th className="py-2.5 pl-3 font-semibold text-right">Aksi</th>}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-subtle)]">
+                {visibleRequests.slice(0, 12).map((req) => {
+                  const waDigits = req.phone.replace(/[^0-9]/g, '');
+                  const waLink = waDigits
+                    ? `https://wa.me/${waDigits.startsWith('0') ? '62' + waDigits.slice(1) : waDigits}`
+                    : undefined;
+                  const busy = busyReqId === req.id;
+                  return (
+                    <tr key={req.id} className="hover:bg-[var(--surface-subtle)]/45 transition-colors">
+                      <td className="py-3 pr-3 align-top">
+                        <div className="font-bold text-[var(--text-primary)]">{req.fullName}</div>
+                        <div className="text-[11px] text-[var(--text-muted)] mt-0.5 tabular-nums">
+                          {req.gender === 'Female' ? 'Perempuan' : 'Laki-laki'}
+                          {req.age ? ` · ${req.age} th` : ''}
+                          {req.weightClass ? ` · ${req.weightClass}` : ''}
+                        </div>
+                      </td>
+                      <td className="py-3 px-3 align-top">
+                        <div className="font-semibold text-[var(--text-primary)]">{req.program}</div>
+                        <div className="text-[11px] text-[var(--text-muted)] mt-0.5">{req.experience}</div>
+                      </td>
+                      <td className="py-3 px-3 align-top">
+                        {waLink ? (
+                          <a
+                            href={waLink}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 font-medium text-[var(--accent-primary)] hover:underline tabular-nums"
+                          >
+                            <Phone className="w-3 h-3" />
+                            <span>{req.phone}</span>
+                          </a>
+                        ) : (
+                          <span className="tabular-nums">{req.phone}</span>
+                        )}
+                        {req.email && (
+                          <div className="text-[11px] text-[var(--text-muted)] truncate max-w-[160px]">{req.email}</div>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 align-top max-w-[200px]">
+                        {req.clubOrigin && (
+                          <div className="font-medium text-[var(--text-secondary)] truncate">{req.clubOrigin}</div>
+                        )}
+                        <div className="text-[11px] text-[var(--text-muted)] line-clamp-2">
+                          {req.notes || '-'}
+                        </div>
+                      </td>
+                      <td className="py-3 px-3 align-top">
+                        <StatusLabel value={req.status} />
+                        <div className="text-[10px] text-[var(--text-muted)] mt-1 tabular-nums">
+                          {formatRelativeTime(req.createdAt)}
+                        </div>
+                      </td>
+                      {canManageReq && (
+                        <td className="py-3 pl-3 align-top text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            {req.status !== 'Approved' && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleApproveRequest(req)}
+                                title="Setujui & tambahkan ke Daftar Peserta"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold rounded-md bg-emerald-700 text-white hover:bg-emerald-800 disabled:opacity-50 cursor-pointer"
+                              >
+                                <Check className="w-3.5 h-3.5" />
+                                <span>Setujui</span>
+                              </button>
+                            )}
+                            {req.status === 'Pending' && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleRejectRequest(req)}
+                                title="Tolak request"
+                                className="p-1.5 rounded-md border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-red-700 hover:border-red-300 disabled:opacity-50 cursor-pointer"
+                              >
+                                <XCircle className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleDeleteRequest(req)}
+                              title="Hapus request"
+                              className="p-1.5 rounded-md border border-[var(--border-subtle)] text-[var(--text-muted)] hover:text-red-700 hover:border-red-300 disabled:opacity-50 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       {/* Main 3-column operational grid */}
       <section className="grid grid-cols-1 xl:grid-cols-12 gap-5">

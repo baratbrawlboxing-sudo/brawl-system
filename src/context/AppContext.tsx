@@ -1,7 +1,12 @@
 import React, { createContext, useContext, useEffect, useState, useCallback } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import { auth, testConnection } from '../lib/firebase.ts';
-import { ensureUserProfile, listEvents, loadEventBundle } from '../lib/firestore-service.ts';
+import {
+  ensureUserProfile,
+  listEvents,
+  loadEventBundle,
+  listCampRegistrations,
+} from '../lib/firestore-service.ts';
 import { canAccessModule } from '../lib/constants.ts';
 import type {
   UserProfile,
@@ -22,6 +27,7 @@ import type {
   FinancialTransactionRecord,
   DocumentationItemRecord,
   AuditLogRecord,
+  CampRegistrationRecord,
   NavModuleId,
 } from '../types/index.ts';
 
@@ -81,6 +87,8 @@ interface AppContextValue {
   activeEvent: EventRecord | null;
   selectEvent: (id: string) => void;
   bundle: EventBundle;
+  campRegistrations: CampRegistrationRecord[];
+  refreshRegistrations: () => Promise<void>;
   loadingData: boolean;
   refreshEvents: (preferredId?: string) => Promise<void>;
   refreshBundle: () => Promise<void>;
@@ -108,6 +116,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [events, setEvents] = useState<EventRecord[]>([]);
   const [activeEventId, setActiveEventId] = useState<string>('');
   const [bundle, setBundle] = useState<EventBundle>(emptyBundle);
+  const [campRegistrations, setCampRegistrations] = useState<CampRegistrationRecord[]>([]);
   const [loadingData, setLoadingData] = useState(false);
   const [globalSearch, setGlobalSearch] = useState('');
   const [toasts, setToasts] = useState<ToastMsg[]>([]);
@@ -161,6 +170,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setEvents([]);
         setActiveEventId('');
         setBundle(emptyBundle);
+        setCampRegistrations([]);
       }
       setAuthReady(true);
     });
@@ -211,11 +221,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   }, [profile, activeEventId, notify]);
 
+  const refreshRegistrations = useCallback(async () => {
+    if (!profile) {
+      setCampRegistrations([]);
+      return;
+    }
+    try {
+      const rows = await listCampRegistrations();
+      setCampRegistrations(rows);
+    } catch (err) {
+      console.error('Unable to load registration requests:', err);
+    }
+  }, [profile]);
+
   useEffect(() => {
     if (profile) {
       refreshEvents();
+      refreshRegistrations();
     }
-  }, [profile, refreshEvents]);
+  }, [profile, refreshEvents, refreshRegistrations]);
 
   useEffect(() => {
     if (profile && activeEventId) {
@@ -246,6 +270,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         activeEvent,
         selectEvent: setActiveEventId,
         bundle,
+        campRegistrations,
+        refreshRegistrations,
         loadingData,
         refreshEvents,
         refreshBundle,

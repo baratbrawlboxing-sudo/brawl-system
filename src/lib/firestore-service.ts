@@ -34,6 +34,10 @@ import type {
   DocumentationItemRecord,
   FinalReportDraftRecord,
   AuditLogRecord,
+  CampRegistrationRecord,
+  CampRegistrationProgram,
+  CampRegistrationExperience,
+  CampRegistrationStatus,
 } from '../types/index.ts';
 
 function genId(prefix: string): string {
@@ -530,4 +534,86 @@ export async function initializeStarterChampionship(uid: string, actorName: stri
 
   await batch.commit();
   return eventId;
+}
+
+export interface SubmitCampRegistrationInput {
+  fullName: string;
+  phone: string;
+  email?: string;
+  age?: number;
+  gender?: 'Male' | 'Female';
+  program: CampRegistrationProgram;
+  experience: CampRegistrationExperience;
+  clubOrigin?: string;
+  weightClass?: string;
+  notes?: string;
+}
+
+export async function submitCampRegistration(input: SubmitCampRegistrationInput): Promise<string> {
+  const id = genId('req');
+  const ref = doc(db, 'camp_registrations', id);
+  const payload: Record<string, unknown> = {
+    fullName: input.fullName.trim().slice(0, 120),
+    phone: input.phone.trim().slice(0, 40),
+    program: input.program,
+    experience: input.experience,
+    status: 'Pending',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (input.email?.trim()) payload.email = input.email.trim().slice(0, 160);
+  if (typeof input.age === 'number' && Number.isFinite(input.age) && input.age >= 5 && input.age <= 95) {
+    payload.age = Math.round(input.age);
+  }
+  if (input.gender === 'Male' || input.gender === 'Female') payload.gender = input.gender;
+  if (input.clubOrigin?.trim()) payload.clubOrigin = input.clubOrigin.trim().slice(0, 120);
+  if (input.weightClass?.trim()) payload.weightClass = input.weightClass.trim().slice(0, 60);
+  if (input.notes?.trim()) payload.notes = input.notes.trim().slice(0, 800);
+
+  try {
+    await setDoc(ref, payload);
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `camp_registrations/${id}`);
+  }
+}
+
+export async function listCampRegistrations(): Promise<CampRegistrationRecord[]> {
+  try {
+    const q = query(collection(db, 'camp_registrations'), orderBy('createdAt', 'desc'), limit(100));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CampRegistrationRecord, 'id'>) }));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'camp_registrations');
+  }
+}
+
+export async function reviewCampRegistration(
+  id: string,
+  status: CampRegistrationStatus,
+  reviewerName: string,
+  adminNotes?: string,
+  linkedParticipantId?: string
+): Promise<void> {
+  const payload: Record<string, unknown> = {
+    status,
+    reviewedBy: (reviewerName || 'Admin').slice(0, 120),
+    reviewedAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (typeof adminNotes === 'string') payload.adminNotes = adminNotes.slice(0, 500);
+  if (linkedParticipantId) payload.linkedParticipantId = linkedParticipantId.slice(0, 128);
+  try {
+    await updateDoc(doc(db, 'camp_registrations', id), payload);
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `camp_registrations/${id}`);
+  }
+}
+
+export async function deleteCampRegistration(id: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'camp_registrations', id));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `camp_registrations/${id}`);
+  }
 }

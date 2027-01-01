@@ -3,10 +3,11 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { AppProvider, useApp } from './context/AppContext.tsx';
 import { ErrorBoundary } from './components/ui/Primitives.tsx';
 import { AuthGate } from './components/layout/AuthGate.tsx';
+import { PublicHomePage } from './components/layout/PublicHomePage.tsx';
 import { AppShell } from './components/layout/AppShell.tsx';
 import { DashboardView } from './components/modules/DashboardView.tsx';
 import { EventsView } from './components/modules/EventsView.tsx';
@@ -29,6 +30,7 @@ import { SettingsView } from './components/modules/SettingsView.tsx';
 
 const MainRouter: React.FC = () => {
   const { authReady, fbUser, activeModule } = useApp();
+  const [showLogin, setShowLogin] = useState(() => window.location.hash === '#login');
 
   if (!authReady) {
     return (
@@ -39,7 +41,27 @@ const MainRouter: React.FC = () => {
   }
 
   if (!fbUser) {
-    return <AuthGate />;
+    if (showLogin) {
+      return (
+        <AuthGate
+          onBackHome={() => {
+            setShowLogin(false);
+            if (window.location.hash === '#login') {
+              window.history.replaceState(null, '', window.location.pathname);
+            }
+            window.scrollTo({ top: 0 });
+          }}
+        />
+      );
+    }
+    return (
+      <PublicHomePage
+        onOpenLogin={() => {
+          setShowLogin(true);
+          window.scrollTo({ top: 0 });
+        }}
+      />
+    );
   }
 
   const renderModule = () => {

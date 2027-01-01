@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { ShieldCheck, Lock, ArrowRight } from 'lucide-react';
+import { ShieldCheck, Lock, ArrowRight, ArrowLeft } from 'lucide-react';
 import { signInWithGoogle } from '../../lib/firebase.ts';
 import { BrawlLogo, Button } from '../ui/Primitives.tsx';
 
-export const AuthGate: React.FC = () => {
+export const AuthGate: React.FC<{ onBackHome?: () => void }> = ({ onBackHome }) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -81,6 +81,16 @@ export const AuthGate: React.FC = () => {
       {/* Right Sign-in Panel */}
       <div className="lg:col-span-5 flex items-center justify-center p-8 sm:p-12 bg-[var(--surface-card)] border-l border-[var(--border-subtle)]">
         <div className="w-full max-w-sm">
+          {onBackHome && (
+            <button
+              type="button"
+              onClick={onBackHome}
+              className="mb-6 inline-flex items-center gap-1.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Kembali ke Beranda</span>
+            </button>
+          )}
           <div className="mb-8">
             <BrawlLogo />
           </div>

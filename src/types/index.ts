@@ -366,3 +366,35 @@ export interface AuditLogRecord {
   actorUid: string;
   createdAt?: unknown;
 }
+
+export type CampRegistrationProgram =
+  | 'Boxing'
+  | 'Kick Boxing'
+  | 'Muaythai'
+  | 'Kick Striking'
+  | 'Silat'
+  | 'Championship 2027';
+
+export type CampRegistrationExperience = 'Pemula' | 'Menengah' | 'Atlet / Berpengalaman';
+export type CampRegistrationStatus = 'Pending' | 'Approved' | 'Rejected';
+
+export interface CampRegistrationRecord {
+  id: string;
+  fullName: string;
+  phone: string;
+  email?: string;
+  age?: number;
+  gender?: 'Male' | 'Female';
+  program: CampRegistrationProgram;
+  experience: CampRegistrationExperience;
+  clubOrigin?: string;
+  weightClass?: string;
+  notes?: string;
+  status: CampRegistrationStatus;
+  reviewedBy?: string;
+  reviewedAt?: unknown;
+  adminNotes?: string;
+  linkedParticipantId?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}

@@ -465,10 +465,36 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["action", "module", "detail", "actorUid", "createdAt"]
+    },
+    "CampRegistration": {
+      "title": "CampRegistration",
+      "description": "Public camp/event participant registration request reviewed by committee admins.",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "age": { "type": "number" },
+        "gender": { "type": "string", "enum": ["Male", "Female"] },
+        "program": { "type": "string", "enum": ["Boxing", "Kick Boxing", "Muaythai", "Kick Striking", "Silat", "Championship 2027"] },
+        "experience": { "type": "string", "enum": ["Pemula", "Menengah", "Atlet / Berpengalaman"] },
+        "clubOrigin": { "type": "string", "maxLength": 120 },
+        "weightClass": { "type": "string", "maxLength": 60 },
+        "notes": { "type": "string", "maxLength": 800 },
+        "status": { "type": "string", "enum": ["Pending", "Approved", "Rejected"] },
+        "reviewedBy": { "type": "string", "maxLength": 120 },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "adminNotes": { "type": "string", "maxLength": 500 },
+        "linkedParticipantId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fullName", "phone", "program", "experience", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
     "/users/{uid}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "User accounts and RBAC roles." },
+    "/camp_registrations/{requestId}": { "schema": { "$ref": "#/entities/CampRegistration" }, "description": "Public participant join requests submitted from the official website." },
     "/events/{eventId}": { "schema": { "$ref": "#/entities/Event" }, "description": "Independent boxing event records." },
     "/events/{eventId}/participants/{participantId}": { "schema": { "$ref": "#/entities/Participant" }, "description": "Public athlete roster." },
     "/events/{eventId}/participants/{participantId}/private/info": { "schema": { "$ref": "#/entities/ParticipantPrivateInfo" }, "description": "Restricted athlete identity and emergency contacts." },
