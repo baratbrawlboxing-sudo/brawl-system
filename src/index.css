@@ -1,0 +1,105 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Barlow Condensed", sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-brawl-crimson: #7a1116;
+  --color-brawl-crimson-hover: #630c10;
+  --color-brawl-crimson-bright: #a61c22;
+  --color-brawl-gold: #c8a24b;
+  --color-brawl-gold-soft: #e0bf70;
+  --color-brawl-obsidian: #0d0e11;
+  --color-brawl-graphite: #16181d;
+  --color-brawl-slate: #22252d;
+}
+
+:root {
+  --surface-canvas: #f2f3f5;
+  --surface-sidebar: #f8f8f9;
+  --surface-card: #ffffff;
+  --surface-subtle: #eceef1;
+  --border-subtle: #e2e5ea;
+  --text-primary: #111317;
+  --text-secondary: #4e5562;
+  --text-muted: #707887;
+  --accent-primary: #7a1116;
+  --accent-primary-hover: #630c10;
+  --accent-contrast: #ffffff;
+  --accent-soft: #f9eced;
+  --ring-focus: #7a1116;
+}
+
+.dark {
+  --surface-canvas: #0c0d10;
+  --surface-sidebar: #111318;
+  --surface-card: #16181e;
+  --surface-subtle: #1e212a;
+  --border-subtle: #282c37;
+  --text-primary: #f4f5f7;
+  --text-secondary: #b6bcc8;
+  --text-muted: #848c9c;
+  --accent-primary: #c8a24b;
+  --accent-primary-hover: #b38e3a;
+  --accent-contrast: #0c0d10;
+  --accent-soft: #262015;
+  --ring-focus: #c8a24b;
+}
+
+html,
+body {
+  font-family: var(--font-sans);
+  background-color: var(--surface-canvas);
+  color: var(--text-primary);
+  margin: 0;
+  padding: 0;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom sleek scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--text-muted) 35%, transparent);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--text-muted) 55%, transparent);
+}
+
+/* Smooth print formatting for official boxing reports */
+@media print {
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+  main {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .print-break {
+    page-break-before: always;
+  }
+}

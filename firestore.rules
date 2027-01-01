@@ -1,0 +1,881 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptNum(data, key, minVal, maxVal) {
+      return !(key in data) || (data[key] is number && data[key] >= minVal && data[key] <= maxVal);
+    }
+
+    // Bootstrapped primary admin (verified email only)
+    function isVerifiedAdminEmail() {
+      return isVerified() && request.auth.token.email == 'baratbrawlboxing@gmail.com';
+    }
+
+    function userDocPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function hasUserProfile() {
+      return isSignedIn() && exists(userDocPath());
+    }
+
+    function userProfile() {
+      return get(userDocPath()).data;
+    }
+
+    function isActiveUser() {
+      return isVerifiedAdminEmail() || (hasUserProfile() && userProfile().active == true);
+    }
+
+    function userRole() {
+      return isVerifiedAdminEmail()
+        ? 'super_admin'
+        : (hasUserProfile() && userProfile().active == true ? userProfile().role : 'none');
+    }
+
+    function isSuperAdmin() {
+      return isVerifiedAdminEmail() || userRole() == 'super_admin';
+    }
+
+    function isEventDirector() {
+      return isSuperAdmin() || userRole() == 'event_director';
+    }
+
+    function isSecretary() {
+      return isSuperAdmin() || userRole() == 'secretary';
+    }
+
+    function isTreasurer() {
+      return isSuperAdmin() || userRole() == 'treasurer';
+    }
+
+    function isCompetitionAdmin() {
+      return isSuperAdmin() || userRole() == 'competition_admin';
+    }
+
+    function isMedical() {
+      return isSuperAdmin() || userRole() == 'medical_personnel';
+    }
+
+    function isDocumentation() {
+      return isSuperAdmin() || userRole() == 'documentation_team';
+    }
+
+    function isStaffReader() {
+      return isActiveUser() && userRole() in [
+        'super_admin',
+        'event_director',
+        'secretary',
+        'treasurer',
+        'competition_admin',
+        'division_head',
+        'medical_personnel',
+        'documentation_team',
+        'committee_member'
+      ];
+    }
+
+    function canManageParticipants() {
+      return isSuperAdmin() || isEventDirector() || isSecretary() || isCompetitionAdmin();
+    }
+
+    function canReadParticipantPrivate() {
+      return isSuperAdmin() || isEventDirector() || isSecretary() || isCompetitionAdmin() || isMedical();
+    }
+
+    function canManageMatches() {
+      return isSuperAdmin() || isEventDirector() || isCompetitionAdmin();
+    }
+
+    function canManageOps() {
+      return isSuperAdmin() || isEventDirector() || isSecretary() || userRole() == 'division_head';
+    }
+
+    function canReadFinance() {
+      return isSuperAdmin() || isEventDirector() || isTreasurer();
+    }
+
+    function canWriteFinance() {
+      return isSuperAdmin() || isTreasurer();
+    }
+
+    function eventExists(eventId) {
+      return exists(/databases/$(database)/documents/events/$(eventId));
+    }
+
+    // Allowed roles enum
+    function isValidRole(r) {
+      return r in [
+        'super_admin',
+        'event_director',
+        'secretary',
+        'treasurer',
+        'competition_admin',
+        'division_head',
+        'medical_personnel',
+        'documentation_team',
+        'committee_member'
+      ];
+    }
+
+    // Validation Blueprints
+    function isValidUserProfile(d) {
+      return isStr(d.uid, 1, 128) && d.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && isStr(d.email, 3, 200)
+        && isStr(d.displayName, 1, 120)
+        && isValidRole(d.role)
+        && (d.active is bool)
+        && (d.createdAt is timestamp)
+        && (d.updatedAt is timestamp)
+        && isOptStr(d, 'photoUrl', 500)
+        && isOptStr(d, 'division', 80)
+        && isOptStr(d, 'phone', 40);
+    }
+
+    function isValidEvent(d) {
+      return isStr(d.name, 1, 160)
+        && d.status in ['Planning', 'Preparation', 'Ready', 'Ongoing', 'Completed', 'Archived']
+        && (d.targetParticipants is number && d.targetParticipants >= 0 && d.targetParticipants <= 5000)
+        && (d.targetMatches is number && d.targetMatches >= 0 && d.targetMatches <= 2500)
+        && isStr(d.createdBy, 1, 128)
+        && (d.createdAt is timestamp)
+        && (d.updatedAt is timestamp)
+        && isOptStr(d, 'edition', 60)
+        && isOptStr(d, 'organizer', 120)
+        && isOptStr(d, 'director', 120)
+        && isOptStr(d, 'coordinator', 120)
+        && isOptStr(d, 'dateLabel', 80)
+        && isOptStr(d, 'startDate', 40)
+        && isOptStr(d, 'endDate', 40)
+        && isOptStr(d, 'venue', 200)
+        && isOptStr(d, 'description', 2000)
+        && (!('archived' in d) || d.archived is bool);
+    }
+
+    function isValidParticipant(d) {
+      return isStr(d.fullName, 1, 120)
+        && d.gender in ['Male', 'Female']
+        && isStr(d.clubName, 1, 120)
+        && d.registrationStatus in ['Pending', 'Confirmed', 'Waitlisted', 'Withdrawn']
+        && d.verificationStatus in ['Unverified', 'Under Review', 'Verified', 'Rejected']
+        && d.medicalStatus in ['Pending', 'Cleared', 'Conditional', 'Not Cleared']
+        && isStr(d.createdBy, 1, 128)
+        && (d.createdAt is timestamp)
+        && (d.updatedAt is timestamp)
+        && isOptStr(d, 'coachName', 120)
+        && isOptStr(d, 'category', 80)
+        && isOptStr(d, 'weightClass', 60)
+        && isOptStr(d, 'experience', 80)
+        && isOptStr(d, 'registrationDate', 40);
+    }
+
+    function isValidParticipantPrivate(d) {
+      return isStr(d.updatedBy, 1, 128)
+        && (d.updatedAt is timestamp)
+        && isOptStr(d, 'dateOfBirth', 40)
+        && isOptStr(d, 'identityNumber', 80)
+        && isOptStr(d, 'coachContact', 60)
+        && isOptStr(d, 'emergencyContact', 160)
+        && isOptStr(d, 'medicalNotes', 1000);
+    }
+
+    function isValidClub(d) {
+      return isStr(d.name, 1, 120)
+        && isStr(d.createdBy, 1, 128)
+        && (d.createdAt is timestamp)
+        && (d.updatedAt is timestamp)
+        && isOptStr(d, 'city', 80)
+        && isOptStr(d, 'headCoach', 120)
+        && isOptStr(d, 'contactPhone', 60);
+    }
+
+    function isValidMatch(d) {
+      return (d.matchNumber is number && d.matchNumber >= 1 && d.matchNumber <= 500)
+        && isStr(d.category, 1, 80)
+        && isStr(d.weightClass, 1, 60)
+        && d.status in ['Draft', 'Pending Verification', 'Confirmed', 'Ready', 'Completed', 'Cancelled']
+        && isStr(d.createdBy, 1, 128)
+        && (d.createdAt is timestamp)
+        && (d.updatedAt is timestamp)
+        && isOptStr(d, 'redAthleteId', 128)
+        && isOptStr(d, 'blueAthleteId', 128)
+        && isOptStr(d, 'redAthleteName', 120)
+        && isOptStr(d, 'blueAthleteName', 120)
+        && isOptStr(d, 'redClub', 120)
+        && isOptStr(d, 'blueClub', 120)
+        && isOptStr(d, 'scheduleTime', 60)
+        && isOptStr(d, 'session', 60)
+        && isOptStr(d, 'assignedOfficial', 120)
+        && isOptStr(d, 'officialResult', 120)
+        && isOptStr(d, 'winner', 120)
+        && isOptStr(d, 'decisionType', 60)
+        && (!('resultApprovalStatus' in d) || d.resultApprovalStatus in ['Pending', 'Under Review', 'Approved'])
+        && isOptStr(d, 'approvedBy', 120)
+        && isOptStr(d, 'notes', 1000);
+    }
+
+    function isValidRundown(d) {
+      return (d.orderIndex is number && d.orderIndex >= 0 && d.orderIndex <= 10000)
+        && isStr(d.activityName, 1, 160)
+        && isStr(d.startTime, 1, 20)
+        && isStr(d.endTime, 1, 20)
+        && d.status in ['Not Started', 'In Progress', 'Completed', 'Delayed']
+        && isStr(d.createdBy, 1, 128)
+        && (d.createdAt is timestamp)
+        && (d.updatedAt is timestamp)
+        && isOptStr(d, 'dayLabel', 40)
+        && isOptStr(d, 'duration', 40)
+        && isOptStr(d, 'division', 80)
+        && isOptStr(d, 'picName', 120)
+        && isOptStr(d, 'location', 120)
+        && isOptStr(d, 'description', 600)
+        && isOptStr(d, 'notes', 500);
+    }
+
+    function isValidCommittee(d) {
+      return isStr(d.fullName, 1, 120)
+        && isStr(d.position, 1, 80)
+        && isStr(d.division, 1, 80)
+        && d.workStatus in ['Assigned', 'Active', 'Completed', 'On Hold']
+        && isStr(d.createdBy, 1, 128)
+        && (d.createdAt is timestamp)
+        && (d.updatedAt is timestamp)
+        && isOptStr(d, 'phone', 40)
+        && isOptStr(d, 'email', 160)
+        && isOptStr(d, 'responsibilities', 800)
+        && isOptStr(d, 'assignedTasks', 800)
+        && isOptNum(d, 'taskProgress', 0, 100);
+    }
+
+    function isValidDocument(d) {
+      return isStr(d.title, 1, 200)
+        && isStr(d.categoryCode, 1, 10)
+        && isStr(d.categoryName, 1, 100)
+        && d.status in ['Not Available', 'Draft', 'Under Review', 'Approved', 'Rejected', 'Completed']
+        && isStr(d.createdBy, 1, 128)
+        && (d.createdAt is timestamp)
+        && (d.updatedAt is timestamp)
+        && isOptStr(d, 'folder', 100)
+        && isOptStr(d, 'fileName', 200)
+        && isOptStr(d, 'fileType', 40)
+        && isOptNum(d, 'fileSize', 0, 2000000000)
+        && isOptStr(d, 'fileUrl', 500)
+        && isOptStr(d, 'uploadedBy', 120)
+        && isOptStr(d, 'uploadedDate', 40)
+        && isOptStr(d, 'notes', 600);
+    }
+
+    function isValidLegalDoc(d) {
+      return isStr(d.documentName, 1, 200)
+        && isStr(d.issuingInstitution, 1, 160)
+        && d.status in ['Not Submitted', 'Submitted', 'Under Review', 'Approved', 'Expiring Soon', 'Expired', 'Rejected']
+        && isStr(d.createdBy, 1, 128)
+        && (d.createdAt is timestamp)
+        && (d.updatedAt is timestamp)
+        && isOptStr(d, 'documentNumber', 100)
+        && isOptStr(d, 'submissionDate', 40)
+        && isOptStr(d, 'approvalDate', 40)
+        && isOptStr(d, 'expirationDate', 40)
+        && isOptStr(d, 'responsiblePerson', 120)
+        && isOptStr(d, 'attachmentName', 200)
+        && isOptStr(d, 'notes', 800);
+    }
+
+    function isValidMeeting(d) {
+      return isStr(d.title, 1, 180)
+        && isStr(d.meetingDate, 1, 40)
+        && isStr(d.createdBy, 1, 128)
+        && (d.createdAt is timestamp)
+        && (d.updatedAt is timestamp)
+        && isOptStr(d, 'location', 160)
+        && isOptStr(d, 'chairperson', 120)
+        && isOptStr(d, 'participantsList', 1500)
+        && isOptNum(d, 'attendanceCount', 0, 1000)
+        && isOptStr(d, 'agenda', 2000)
+        && isOptStr(d, 'minutes', 4000)
+        && isOptStr(d, 'decisions', 2000)
+        && isOptStr(d, 'followUpTasks', 1500)
+        && isOptStr(d, 'attachmentName', 200);
+    }
+
+    function isValidEquipment(d) {
+      return isStr(d.equipmentName, 1, 160)
+        && isStr(d.category, 1, 80)
+        && (d.quantityRequired is number && d.quantityRequired >= 0 && d.quantityRequired <= 100000)
+        && (d.quantityAvailable is number && d.quantityAvailable >= 0 && d.quantityAvailable <= 100000)
+        && d.condition in ['Excellent', 'Good', 'Needs Repair', 'Damaged', 'Pending']
+        && d.inspectionStatus in ['Not Inspected', 'Passed', 'Conditional', 'Failed']
+        && isStr(d.createdBy, 1, 128)
+        && (d.createdAt is timestamp)
+        && (d.updatedAt is timestamp)
+        && isOptStr(d, 'source', 120)
+        && isOptStr(d, 'responsiblePerson', 120)
+        && isOptStr(d, 'notes', 600);
+    }
+
+    function isValidMedical(d) {
+      return d.recordType in ['Athlete Clearance', 'Medical Team', 'Ambulance', 'Hospital Referral', 'Safety Checklist']
+        && isStr(d.title, 1, 160)
+        && d.status in ['Cleared', 'Pending', 'Conditional', 'Not Cleared', 'Ready', 'Standby']
+        && isStr(d.createdBy, 1, 128)
+        && (d.createdAt is timestamp)
+        && (d.updatedAt is timestamp)
+        && isOptStr(d, 'subjectName', 120)
+        && isOptStr(d, 'examDate', 40)
+        && isOptStr(d, 'examinerName', 120)
+        && isOptStr(d, 'contact', 80)
+        && isOptStr(d, 'notes', 1000);
+    }
+
+    function isValidIncident(d) {
+      return isStr(d.title, 1, 160)
+        && d.severity in ['Low', 'Moderate', 'High', 'Critical']
+        && d.status in ['Open', 'Monitoring', 'Resolved']
+        && isStr(d.createdBy, 1, 128)
+        && (d.createdAt is timestamp)
+        && (d.updatedAt is timestamp)
+        && isOptStr(d, 'incidentDate', 40)
+        && isOptStr(d, 'involvedParty', 120)
+        && isOptStr(d, 'actionTaken', 1000)
+        && isOptStr(d, 'reportedBy', 120);
+    }
+
+    function isValidSponsor(d) {
+      return isStr(d.sponsorName, 1, 140)
+        && (d.value is number && d.value >= 0 && d.value <= 100000000000)
+        && d.agreementStatus in ['Prospect', 'Negotiation', 'Signed', 'Declined']
+        && d.paymentStatus in ['Unpaid', 'Partial', 'Paid', 'In-Kind Fulfilled']
+        && isStr(d.createdBy, 1, 128)
+        && (d.createdAt is timestamp)
+        && (d.updatedAt is timestamp)
+        && isOptStr(d, 'companyName', 160)
+        && isOptStr(d, 'contactPerson', 120)
+        && isOptStr(d, 'phone', 40)
+        && isOptStr(d, 'email', 160)
+        && isOptStr(d, 'category', 80)
+        && isOptStr(d, 'form', 80)
+        && isOptStr(d, 'deliverables', 800)
+        && isOptStr(d, 'notes', 600);
+    }
+
+    function isValidBudget(d) {
+      return isStr(d.category, 1, 80)
+        && isStr(d.description, 1, 240)
+        && (d.quantity is number && d.quantity >= 0 && d.quantity <= 100000)
+        && (d.unitPrice is number && d.unitPrice >= 0 && d.unitPrice <= 100000000000)
+        && (d.totalBudget is number && d.totalBudget >= 0 && d.totalBudget <= 1000000000000)
+        && isStr(d.createdBy, 1, 128)
+        && (d.createdAt is timestamp)
+        && (d.updatedAt is timestamp)
+        && isOptStr(d, 'notes', 400);
+    }
+
+    function isValidTransaction(d) {
+      return isStr(d.transactionDate, 1, 40)
+        && d.type in ['Income', 'Expense']
+        && isStr(d.category, 1, 80)
+        && isStr(d.description, 1, 240)
+        && (d.amount is number && d.amount >= 0 && d.amount <= 1000000000000)
+        && isStr(d.createdBy, 1, 128)
+        && (d.createdAt is timestamp)
+        && (d.updatedAt is timestamp)
+        && isOptStr(d, 'paymentMethod', 60)
+        && isOptStr(d, 'recipient', 140)
+        && isOptStr(d, 'receiptRef', 200)
+        && isOptStr(d, 'recordedBy', 120);
+    }
+
+    function isValidDocumentation(d) {
+      return isStr(d.title, 1, 160)
+        && isStr(d.category, 1, 80)
+        && d.mediaType in ['Photo', 'Video']
+        && isStr(d.createdBy, 1, 128)
+        && (d.createdAt is timestamp)
+        && (d.updatedAt is timestamp)
+        && isOptStr(d, 'caption', 500)
+        && isOptStr(d, 'captureDate', 40)
+        && isOptStr(d, 'mediaUrl', 500)
+        && isOptStr(d, 'fileName', 200)
+        && isOptStr(d, 'uploadedBy', 120);
+    }
+
+    function isValidFinalReport(d) {
+      return isStr(d.updatedBy, 1, 128)
+        && (d.updatedAt is timestamp)
+        && isOptStr(d, 'background', 3000)
+        && isOptStr(d, 'objectives', 3000)
+        && isOptStr(d, 'realization', 3000)
+        && isOptStr(d, 'evaluation', 3000)
+        && isOptStr(d, 'challengesSolutions', 3000)
+        && isOptStr(d, 'conclusions', 2000)
+        && isOptStr(d, 'recommendations', 2000)
+        && isOptStr(d, 'eventDirectorName', 120)
+        && isOptStr(d, 'committeeChairmanName', 120)
+        && isOptStr(d, 'secretaryName', 120)
+        && isOptStr(d, 'treasurerName', 120);
+    }
+
+    function isValidAuditLog(d) {
+      return isStr(d.action, 1, 120)
+        && isStr(d.module, 1, 60)
+        && isStr(d.detail, 1, 400)
+        && isStr(d.actorUid, 1, 128)
+        && (d.createdAt is timestamp)
+        && isOptStr(d, 'actorName', 120);
+    }
+
+    // Startup connection check document (no PII)
+    match /test/connection {
+      allow get: if true;
+      allow write: if false;
+    }
+
+    // User profiles & RBAC
+    match /users/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isSuperAdmin() || isEventDirector());
+      allow list: if isSuperAdmin() || isEventDirector();
+      allow create: if isVerified() && isValidId(uid) && isValidUserProfile(incoming())
+        && incoming().uid == uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().keys().hasAll(['uid', 'email', 'displayName', 'role', 'active', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'email', 'displayName', 'photoUrl', 'role', 'division', 'phone', 'active', 'createdAt', 'updatedAt'])
+        && (
+          (request.auth.uid == uid && incoming().email == request.auth.token.email && (
+            (isVerifiedAdminEmail() && incoming().role == 'super_admin' && incoming().active == true)
+            || (incoming().role == 'committee_member' && incoming().active == true)
+          ))
+          || isSuperAdmin()
+        );
+      allow update: if isVerified() && isValidId(uid) && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'role', 'division', 'phone', 'active', 'updatedAt']))
+          || (request.auth.uid == uid && incoming().role == existing().role && incoming().active == existing().active
+              && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'phone', 'updatedAt']))
+        );
+      allow delete: if isSuperAdmin() && isValidId(uid) && uid != request.auth.uid;
+    }
+
+    // Events root collection
+    match /events/{eventId} {
+      allow get: if isValidId(eventId) && isStaffReader();
+      allow list: if isStaffReader();
+      allow create: if isVerified() && isValidId(eventId) && isValidEvent(incoming())
+        && isEventDirector()
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().keys().hasAll(['name', 'status', 'targetParticipants', 'targetMatches', 'createdBy', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['name', 'edition', 'organizer', 'director', 'coordinator', 'dateLabel', 'startDate', 'endDate', 'venue', 'description', 'status', 'targetParticipants', 'targetMatches', 'archived', 'createdBy', 'createdAt', 'updatedAt']);
+      allow update: if isVerified() && isValidId(eventId) && isValidEvent(incoming())
+        && isEventDirector()
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'edition', 'organizer', 'director', 'coordinator', 'dateLabel', 'startDate', 'endDate', 'venue', 'description', 'status', 'targetParticipants', 'targetMatches', 'archived', 'updatedAt']);
+      allow delete: if isSuperAdmin() && isValidId(eventId);
+
+      // Participants (public roster)
+      match /participants/{participantId} {
+        allow get: if isValidId(eventId) && isValidId(participantId) && isStaffReader();
+        allow list: if isStaffReader();
+        allow create: if isVerified() && isValidId(eventId) && isValidId(participantId) && isValidParticipant(incoming())
+          && canManageParticipants()
+          && eventExists(eventId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().keys().hasAll(['fullName', 'gender', 'clubName', 'registrationStatus', 'verificationStatus', 'medicalStatus', 'createdBy', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['fullName', 'gender', 'clubName', 'coachName', 'category', 'weightClass', 'experience', 'registrationDate', 'registrationStatus', 'verificationStatus', 'medicalStatus', 'createdBy', 'createdAt', 'updatedAt']);
+        allow update: if isVerified() && isValidId(eventId) && isValidId(participantId) && isValidParticipant(incoming())
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            (canManageParticipants() && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'gender', 'clubName', 'coachName', 'category', 'weightClass', 'experience', 'registrationDate', 'registrationStatus', 'verificationStatus', 'medicalStatus', 'updatedAt']))
+            || (isMedical() && incoming().diff(existing()).affectedKeys().hasOnly(['medicalStatus', 'updatedAt']))
+          );
+        allow delete: if isVerified() && isValidId(eventId) && isValidId(participantId) && canManageParticipants();
+
+        // Restricted participant private identity & emergency contact
+        match /private/{docId} {
+          allow get: if isValidId(eventId) && isValidId(participantId) && isValidId(docId) && canReadParticipantPrivate();
+          allow list: if canReadParticipantPrivate();
+          allow create, update: if isVerified() && isValidId(eventId) && isValidId(participantId) && docId == 'info'
+            && isValidParticipantPrivate(incoming())
+            && canReadParticipantPrivate()
+            && incoming().updatedBy == request.auth.uid
+            && incoming().updatedAt == request.time
+            && incoming().keys().hasAll(['updatedBy', 'updatedAt'])
+            && incoming().keys().hasOnly(['dateOfBirth', 'identityNumber', 'coachContact', 'emergencyContact', 'medicalNotes', 'updatedBy', 'updatedAt']);
+          allow delete: if isSuperAdmin() && isValidId(eventId) && isValidId(participantId) && docId == 'info';
+        }
+      }
+
+      // Clubs
+      match /clubs/{clubId} {
+        allow get: if isValidId(eventId) && isValidId(clubId) && isStaffReader();
+        allow list: if isStaffReader();
+        allow create: if isVerified() && isValidId(eventId) && isValidId(clubId) && isValidClub(incoming())
+          && canManageParticipants()
+          && eventExists(eventId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().keys().hasAll(['name', 'createdBy', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['name', 'city', 'headCoach', 'contactPhone', 'createdBy', 'createdAt', 'updatedAt']);
+        allow update: if isVerified() && isValidId(eventId) && isValidId(clubId) && isValidClub(incoming())
+          && canManageParticipants()
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'city', 'headCoach', 'contactPhone', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(eventId) && isValidId(clubId) && canManageParticipants();
+      }
+
+      // Matches & Official Results
+      match /matches/{matchId} {
+        allow get: if isValidId(eventId) && isValidId(matchId) && isStaffReader();
+        allow list: if isStaffReader();
+        allow create: if isVerified() && isValidId(eventId) && isValidId(matchId) && isValidMatch(incoming())
+          && canManageMatches()
+          && eventExists(eventId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().keys().hasAll(['matchNumber', 'category', 'weightClass', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['matchNumber', 'redAthleteId', 'blueAthleteId', 'redAthleteName', 'blueAthleteName', 'redClub', 'blueClub', 'category', 'weightClass', 'scheduleTime', 'session', 'status', 'assignedOfficial', 'officialResult', 'winner', 'decisionType', 'resultApprovalStatus', 'approvedBy', 'notes', 'createdBy', 'createdAt', 'updatedAt']);
+        allow update: if isVerified() && isValidId(eventId) && isValidId(matchId) && isValidMatch(incoming())
+          && canManageMatches()
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isSuperAdmin()
+            || !('resultApprovalStatus' in existing())
+            || existing().resultApprovalStatus != 'Approved'
+          )
+          && incoming().diff(existing()).affectedKeys().hasOnly(['matchNumber', 'redAthleteId', 'blueAthleteId', 'redAthleteName', 'blueAthleteName', 'redClub', 'blueClub', 'category', 'weightClass', 'scheduleTime', 'session', 'status', 'assignedOfficial', 'officialResult', 'winner', 'decisionType', 'resultApprovalStatus', 'approvedBy', 'notes', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(eventId) && isValidId(matchId) && canManageMatches();
+      }
+
+      // Event Rundown
+      match /rundown/{itemId} {
+        allow get: if isValidId(eventId) && isValidId(itemId) && isStaffReader();
+        allow list: if isStaffReader();
+        allow create: if isVerified() && isValidId(eventId) && isValidId(itemId) && isValidRundown(incoming())
+          && canManageOps()
+          && eventExists(eventId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().keys().hasAll(['orderIndex', 'activityName', 'startTime', 'endTime', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['orderIndex', 'activityName', 'dayLabel', 'startTime', 'endTime', 'duration', 'division', 'picName', 'location', 'description', 'status', 'notes', 'createdBy', 'createdAt', 'updatedAt']);
+        allow update: if isVerified() && isValidId(eventId) && isValidId(itemId) && isValidRundown(incoming())
+          && canManageOps()
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['orderIndex', 'activityName', 'dayLabel', 'startTime', 'endTime', 'duration', 'division', 'picName', 'location', 'description', 'status', 'notes', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(eventId) && isValidId(itemId) && canManageOps();
+      }
+
+      // Committee Structure
+      match /committee/{memberId} {
+        allow get: if isValidId(eventId) && isValidId(memberId) && isStaffReader();
+        allow list: if isStaffReader();
+        allow create: if isVerified() && isValidId(eventId) && isValidId(memberId) && isValidCommittee(incoming())
+          && canManageOps()
+          && eventExists(eventId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().keys().hasAll(['fullName', 'position', 'division', 'workStatus', 'createdBy', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['fullName', 'position', 'division', 'phone', 'email', 'responsibilities', 'assignedTasks', 'taskProgress', 'workStatus', 'createdBy', 'createdAt', 'updatedAt']);
+        allow update: if isVerified() && isValidId(eventId) && isValidId(memberId) && isValidCommittee(incoming())
+          && canManageOps()
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'position', 'division', 'phone', 'email', 'responsibilities', 'assignedTasks', 'taskProgress', 'workStatus', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(eventId) && isValidId(memberId) && (isSuperAdmin() || isEventDirector() || isSecretary());
+      }
+
+      // Documents Repository (15 categories)
+      match /documents/{docId} {
+        allow get: if isValidId(eventId) && isValidId(docId) && isStaffReader();
+        allow list: if isStaffReader();
+        allow create: if isVerified() && isValidId(eventId) && isValidId(docId) && isValidDocument(incoming())
+          && canManageOps()
+          && eventExists(eventId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().keys().hasAll(['title', 'categoryCode', 'categoryName', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['title', 'categoryCode', 'categoryName', 'folder', 'fileName', 'fileType', 'fileSize', 'fileUrl', 'status', 'uploadedBy', 'uploadedDate', 'notes', 'createdBy', 'createdAt', 'updatedAt']);
+        allow update: if isVerified() && isValidId(eventId) && isValidId(docId) && isValidDocument(incoming())
+          && canManageOps()
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'categoryCode', 'categoryName', 'folder', 'fileName', 'fileType', 'fileSize', 'fileUrl', 'status', 'uploadedBy', 'uploadedDate', 'notes', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(eventId) && isValidId(docId) && (isSuperAdmin() || isEventDirector() || isSecretary());
+      }
+
+      // Legal & Permissions
+      match /legal_documents/{docId} {
+        allow get: if isValidId(eventId) && isValidId(docId) && isStaffReader();
+        allow list: if isStaffReader();
+        allow create: if isVerified() && isValidId(eventId) && isValidId(docId) && isValidLegalDoc(incoming())
+          && (isSuperAdmin() || isEventDirector() || isSecretary())
+          && eventExists(eventId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().keys().hasAll(['documentName', 'issuingInstitution', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['documentName', 'issuingInstitution', 'documentNumber', 'submissionDate', 'approvalDate', 'expirationDate', 'responsiblePerson', 'attachmentName', 'status', 'notes', 'createdBy', 'createdAt', 'updatedAt']);
+        allow update: if isVerified() && isValidId(eventId) && isValidId(docId) && isValidLegalDoc(incoming())
+          && (isSuperAdmin() || isEventDirector() || isSecretary())
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['documentName', 'issuingInstitution', 'documentNumber', 'submissionDate', 'approvalDate', 'expirationDate', 'responsiblePerson', 'attachmentName', 'status', 'notes', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(eventId) && isValidId(docId) && (isSuperAdmin() || isEventDirector());
+      }
+
+      // Technical Meetings
+      match /meetings/{meetingId} {
+        allow get: if isValidId(eventId) && isValidId(meetingId) && isStaffReader();
+        allow list: if isStaffReader();
+        allow create: if isVerified() && isValidId(eventId) && isValidId(meetingId) && isValidMeeting(incoming())
+          && (isSuperAdmin() || isEventDirector() || isSecretary() || isCompetitionAdmin())
+          && eventExists(eventId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().keys().hasAll(['title', 'meetingDate', 'createdBy', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['title', 'meetingDate', 'location', 'chairperson', 'participantsList', 'attendanceCount', 'agenda', 'minutes', 'decisions', 'followUpTasks', 'attachmentName', 'createdBy', 'createdAt', 'updatedAt']);
+        allow update: if isVerified() && isValidId(eventId) && isValidId(meetingId) && isValidMeeting(incoming())
+          && (isSuperAdmin() || isEventDirector() || isSecretary() || isCompetitionAdmin())
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'meetingDate', 'location', 'chairperson', 'participantsList', 'attendanceCount', 'agenda', 'minutes', 'decisions', 'followUpTasks', 'attachmentName', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(eventId) && isValidId(meetingId) && (isSuperAdmin() || isEventDirector() || isSecretary());
+      }
+
+      // Venue & Equipment
+      match /equipment/{itemId} {
+        allow get: if isValidId(eventId) && isValidId(itemId) && isStaffReader();
+        allow list: if isStaffReader();
+        allow create: if isVerified() && isValidId(eventId) && isValidId(itemId) && isValidEquipment(incoming())
+          && canManageOps()
+          && eventExists(eventId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().keys().hasAll(['equipmentName', 'category', 'quantityRequired', 'quantityAvailable', 'condition', 'inspectionStatus', 'createdBy', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['equipmentName', 'category', 'quantityRequired', 'quantityAvailable', 'source', 'responsiblePerson', 'condition', 'inspectionStatus', 'notes', 'createdBy', 'createdAt', 'updatedAt']);
+        allow update: if isVerified() && isValidId(eventId) && isValidId(itemId) && isValidEquipment(incoming())
+          && canManageOps()
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['equipmentName', 'category', 'quantityRequired', 'quantityAvailable', 'source', 'responsiblePerson', 'condition', 'inspectionStatus', 'notes', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(eventId) && isValidId(itemId) && canManageOps();
+      }
+
+      // RESTRICTED: Medical Records (ONLY super_admin and medical_personnel)
+      match /medical_records/{recordId} {
+        allow get: if isValidId(eventId) && isValidId(recordId) && isMedical();
+        allow list: if isMedical();
+        allow create: if isVerified() && isValidId(eventId) && isValidId(recordId) && isValidMedical(incoming())
+          && isMedical()
+          && eventExists(eventId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().keys().hasAll(['recordType', 'title', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['recordType', 'title', 'subjectName', 'status', 'examDate', 'examinerName', 'contact', 'notes', 'createdBy', 'createdAt', 'updatedAt']);
+        allow update: if isVerified() && isValidId(eventId) && isValidId(recordId) && isValidMedical(incoming())
+          && isMedical()
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['recordType', 'title', 'subjectName', 'status', 'examDate', 'examinerName', 'contact', 'notes', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(eventId) && isValidId(recordId) && isMedical();
+      }
+
+      // RESTRICTED: Safety Incidents (ONLY super_admin and medical_personnel)
+      match /incidents/{incidentId} {
+        allow get: if isValidId(eventId) && isValidId(incidentId) && isMedical();
+        allow list: if isMedical();
+        allow create: if isVerified() && isValidId(eventId) && isValidId(incidentId) && isValidIncident(incoming())
+          && isMedical()
+          && eventExists(eventId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().keys().hasAll(['title', 'severity', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['title', 'incidentDate', 'severity', 'involvedParty', 'actionTaken', 'reportedBy', 'status', 'createdBy', 'createdAt', 'updatedAt']);
+        allow update: if isVerified() && isValidId(eventId) && isValidId(incidentId) && isValidIncident(incoming())
+          && isMedical()
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'incidentDate', 'severity', 'involvedParty', 'actionTaken', 'reportedBy', 'status', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(eventId) && isValidId(incidentId) && isSuperAdmin();
+      }
+
+      // Sponsorships
+      match /sponsors/{sponsorId} {
+        allow get: if isValidId(eventId) && isValidId(sponsorId) && isStaffReader();
+        allow list: if isStaffReader();
+        allow create: if isVerified() && isValidId(eventId) && isValidId(sponsorId) && isValidSponsor(incoming())
+          && (isSuperAdmin() || isEventDirector() || isTreasurer() || isSecretary() || userRole() == 'division_head')
+          && eventExists(eventId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().keys().hasAll(['sponsorName', 'value', 'agreementStatus', 'paymentStatus', 'createdBy', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['sponsorName', 'companyName', 'contactPerson', 'phone', 'email', 'category', 'value', 'form', 'agreementStatus', 'deliverables', 'paymentStatus', 'notes', 'createdBy', 'createdAt', 'updatedAt']);
+        allow update: if isVerified() && isValidId(eventId) && isValidId(sponsorId) && isValidSponsor(incoming())
+          && (isSuperAdmin() || isEventDirector() || isTreasurer() || isSecretary() || userRole() == 'division_head')
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['sponsorName', 'companyName', 'contactPerson', 'phone', 'email', 'category', 'value', 'form', 'agreementStatus', 'deliverables', 'paymentStatus', 'notes', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(eventId) && isValidId(sponsorId) && (isSuperAdmin() || isEventDirector());
+      }
+
+      // RESTRICTED: Financial Budgets
+      match /budgets/{budgetId} {
+        allow get: if isValidId(eventId) && isValidId(budgetId) && canReadFinance();
+        allow list: if canReadFinance();
+        allow create: if isVerified() && isValidId(eventId) && isValidId(budgetId) && isValidBudget(incoming())
+          && canWriteFinance()
+          && eventExists(eventId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().keys().hasAll(['category', 'description', 'quantity', 'unitPrice', 'totalBudget', 'createdBy', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['category', 'description', 'quantity', 'unitPrice', 'totalBudget', 'notes', 'createdBy', 'createdAt', 'updatedAt']);
+        allow update: if isVerified() && isValidId(eventId) && isValidId(budgetId) && isValidBudget(incoming())
+          && canWriteFinance()
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['category', 'description', 'quantity', 'unitPrice', 'totalBudget', 'notes', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(eventId) && isValidId(budgetId) && canWriteFinance();
+      }
+
+      // RESTRICTED: Financial Transactions
+      match /transactions/{txId} {
+        allow get: if isValidId(eventId) && isValidId(txId) && canReadFinance();
+        allow list: if canReadFinance();
+        allow create: if isVerified() && isValidId(eventId) && isValidId(txId) && isValidTransaction(incoming())
+          && canWriteFinance()
+          && eventExists(eventId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().keys().hasAll(['transactionDate', 'type', 'category', 'description', 'amount', 'createdBy', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['transactionDate', 'type', 'category', 'description', 'amount', 'paymentMethod', 'recipient', 'receiptRef', 'recordedBy', 'createdBy', 'createdAt', 'updatedAt']);
+        allow update: if isVerified() && isValidId(eventId) && isValidId(txId) && isValidTransaction(incoming())
+          && canWriteFinance()
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['transactionDate', 'type', 'category', 'description', 'amount', 'paymentMethod', 'recipient', 'receiptRef', 'recordedBy', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(eventId) && isValidId(txId) && canWriteFinance();
+      }
+
+      // Event Documentation
+      match /documentation/{docId} {
+        allow get: if isValidId(eventId) && isValidId(docId) && isStaffReader();
+        allow list: if isStaffReader();
+        allow create: if isVerified() && isValidId(eventId) && isValidId(docId) && isValidDocumentation(incoming())
+          && (isSuperAdmin() || isEventDirector() || isSecretary() || isDocumentation())
+          && eventExists(eventId)
+          && incoming().createdBy == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && incoming().keys().hasAll(['title', 'category', 'mediaType', 'createdBy', 'createdAt', 'updatedAt'])
+          && incoming().keys().hasOnly(['title', 'category', 'mediaType', 'caption', 'captureDate', 'mediaUrl', 'fileName', 'uploadedBy', 'createdBy', 'createdAt', 'updatedAt']);
+        allow update: if isVerified() && isValidId(eventId) && isValidId(docId) && isValidDocumentation(incoming())
+          && (isSuperAdmin() || isEventDirector() || isSecretary() || isDocumentation())
+          && incoming().createdBy == existing().createdBy
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'mediaType', 'caption', 'captureDate', 'mediaUrl', 'fileName', 'uploadedBy', 'updatedAt']);
+        allow delete: if isVerified() && isValidId(eventId) && isValidId(docId) && (isSuperAdmin() || isEventDirector() || isDocumentation());
+      }
+
+      // Final Report & LPJ Drafts
+      match /final_reports/{reportId} {
+        allow get: if isValidId(eventId) && isValidId(reportId) && isStaffReader();
+        allow list: if isStaffReader();
+        allow create, update: if isVerified() && isValidId(eventId) && isValidId(reportId) && isValidFinalReport(incoming())
+          && (isSuperAdmin() || isEventDirector() || isSecretary() || isTreasurer())
+          && eventExists(eventId)
+          && incoming().updatedBy == request.auth.uid
+          && incoming().updatedAt == request.time
+          && incoming().keys().hasAll(['updatedBy', 'updatedAt'])
+          && incoming().keys().hasOnly(['background', 'objectives', 'realization', 'evaluation', 'challengesSolutions', 'conclusions', 'recommendations', 'eventDirectorName', 'committeeChairmanName', 'secretaryName', 'treasurerName', 'updatedBy', 'updatedAt']);
+        allow delete: if isSuperAdmin() && isValidId(eventId) && isValidId(reportId);
+      }
+
+      // Append-only Audit Logs
+      match /audit_logs/{logId} {
+        allow get: if isValidId(eventId) && isValidId(logId) && isStaffReader();
+        allow list: if isStaffReader();
+        allow create: if isVerified() && isValidId(eventId) && isValidAuditLog(incoming())
+          && isActiveUser()
+          && eventExists(eventId)
+          && incoming().actorUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().keys().hasAll(['action', 'module', 'detail', 'actorUid', 'createdAt'])
+          && incoming().keys().hasOnly(['action', 'module', 'detail', 'actorName', 'actorUid', 'createdAt']);
+        allow update, delete: if false;
+      }
+    }
+  }
+}

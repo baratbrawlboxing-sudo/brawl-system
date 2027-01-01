@@ -1,0 +1,492 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user account and RBAC role assignment.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 200 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "photoUrl": { "type": "string", "maxLength": 500 },
+        "role": {
+          "type": "string",
+          "enum": [
+            "super_admin",
+            "event_director",
+            "secretary",
+            "treasurer",
+            "competition_admin",
+            "division_head",
+            "medical_personnel",
+            "documentation_team",
+            "committee_member"
+          ]
+        },
+        "division": { "type": "string", "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "active", "createdAt", "updatedAt"]
+    },
+    "Event": {
+      "title": "Event",
+      "description": "Independent boxing championship or camp event record.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "edition": { "type": "string", "maxLength": 60 },
+        "organizer": { "type": "string", "maxLength": 120 },
+        "director": { "type": "string", "maxLength": 120 },
+        "coordinator": { "type": "string", "maxLength": 120 },
+        "dateLabel": { "type": "string", "maxLength": 80 },
+        "startDate": { "type": "string", "maxLength": 40 },
+        "endDate": { "type": "string", "maxLength": 40 },
+        "venue": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "status": {
+          "type": "string",
+          "enum": ["Planning", "Preparation", "Ready", "Ongoing", "Completed", "Archived"]
+        },
+        "targetParticipants": { "type": "number" },
+        "targetMatches": { "type": "number" },
+        "archived": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "status", "targetParticipants", "targetMatches", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Participant": {
+      "title": "Participant",
+      "description": "Registered athlete public roster record (sensitive PII stored separately).",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "gender": { "type": "string", "enum": ["Male", "Female"] },
+        "clubName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "coachName": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 80 },
+        "weightClass": { "type": "string", "maxLength": 60 },
+        "experience": { "type": "string", "maxLength": 80 },
+        "registrationDate": { "type": "string", "maxLength": 40 },
+        "registrationStatus": {
+          "type": "string",
+          "enum": ["Pending", "Confirmed", "Waitlisted", "Withdrawn"]
+        },
+        "verificationStatus": {
+          "type": "string",
+          "enum": ["Unverified", "Under Review", "Verified", "Rejected"]
+        },
+        "medicalStatus": {
+          "type": "string",
+          "enum": ["Pending", "Cleared", "Conditional", "Not Cleared"]
+        },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fullName", "gender", "clubName", "registrationStatus", "verificationStatus", "medicalStatus", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ParticipantPrivateInfo": {
+      "title": "ParticipantPrivateInfo",
+      "description": "Restricted athlete identity and emergency contact information.",
+      "type": "object",
+      "properties": {
+        "dateOfBirth": { "type": "string", "maxLength": 40 },
+        "identityNumber": { "type": "string", "maxLength": 80 },
+        "coachContact": { "type": "string", "maxLength": 60 },
+        "emergencyContact": { "type": "string", "maxLength": 160 },
+        "medicalNotes": { "type": "string", "maxLength": 1000 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["updatedBy", "updatedAt"]
+    },
+    "Club": {
+      "title": "Club",
+      "description": "Participating boxing camp or club record.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "city": { "type": "string", "maxLength": 80 },
+        "headCoach": { "type": "string", "maxLength": 120 },
+        "contactPhone": { "type": "string", "maxLength": 60 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Match": {
+      "title": "Match",
+      "description": "Scheduled boxing bout on the official fight card.",
+      "type": "object",
+      "properties": {
+        "matchNumber": { "type": "number" },
+        "redAthleteId": { "type": "string", "maxLength": 128 },
+        "blueAthleteId": { "type": "string", "maxLength": 128 },
+        "redAthleteName": { "type": "string", "maxLength": 120 },
+        "blueAthleteName": { "type": "string", "maxLength": 120 },
+        "redClub": { "type": "string", "maxLength": 120 },
+        "blueClub": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 80 },
+        "weightClass": { "type": "string", "maxLength": 60 },
+        "scheduleTime": { "type": "string", "maxLength": 60 },
+        "session": { "type": "string", "maxLength": 60 },
+        "status": {
+          "type": "string",
+          "enum": ["Draft", "Pending Verification", "Confirmed", "Ready", "Completed", "Cancelled"]
+        },
+        "assignedOfficial": { "type": "string", "maxLength": 120 },
+        "officialResult": { "type": "string", "maxLength": 120 },
+        "winner": { "type": "string", "maxLength": 120 },
+        "decisionType": { "type": "string", "maxLength": 60 },
+        "resultApprovalStatus": {
+          "type": "string",
+          "enum": ["Pending", "Under Review", "Approved"]
+        },
+        "approvedBy": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["matchNumber", "category", "weightClass", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "RundownItem": {
+      "title": "RundownItem",
+      "description": "Event schedule rundown activity item.",
+      "type": "object",
+      "properties": {
+        "orderIndex": { "type": "number" },
+        "activityName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "dayLabel": { "type": "string", "maxLength": 40 },
+        "startTime": { "type": "string", "maxLength": 20 },
+        "endTime": { "type": "string", "maxLength": 20 },
+        "duration": { "type": "string", "maxLength": 40 },
+        "division": { "type": "string", "maxLength": 80 },
+        "picName": { "type": "string", "maxLength": 120 },
+        "location": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 600 },
+        "status": {
+          "type": "string",
+          "enum": ["Not Started", "In Progress", "Completed", "Delayed"]
+        },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderIndex", "activityName", "startTime", "endTime", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "CommitteeMember": {
+      "title": "CommitteeMember",
+      "description": "Organizing committee member and task assignment.",
+      "type": "object",
+      "properties": {
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "position": { "type": "string", "maxLength": 80 },
+        "division": { "type": "string", "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "responsibilities": { "type": "string", "maxLength": 800 },
+        "assignedTasks": { "type": "string", "maxLength": 800 },
+        "taskProgress": { "type": "number" },
+        "workStatus": {
+          "type": "string",
+          "enum": ["Assigned", "Active", "Completed", "On Hold"]
+        },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["fullName", "position", "division", "workStatus", "createdBy", "createdAt", "updatedAt"]
+    },
+    "DocumentRecord": {
+      "title": "DocumentRecord",
+      "description": "Centralized document repository record across 15 categories.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "categoryCode": { "type": "string", "maxLength": 10 },
+        "categoryName": { "type": "string", "maxLength": 100 },
+        "folder": { "type": "string", "maxLength": 100 },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "fileType": { "type": "string", "maxLength": 40 },
+        "fileSize": { "type": "number" },
+        "fileUrl": { "type": "string", "maxLength": 500 },
+        "status": {
+          "type": "string",
+          "enum": ["Not Available", "Draft", "Under Review", "Approved", "Rejected", "Completed"]
+        },
+        "uploadedBy": { "type": "string", "maxLength": 120 },
+        "uploadedDate": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 600 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "categoryCode", "categoryName", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "LegalDocument": {
+      "title": "LegalDocument",
+      "description": "Legal permits, recommendations, and expiration tracking.",
+      "type": "object",
+      "properties": {
+        "documentName": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "issuingInstitution": { "type": "string", "maxLength": 160 },
+        "documentNumber": { "type": "string", "maxLength": 100 },
+        "submissionDate": { "type": "string", "maxLength": 40 },
+        "approvalDate": { "type": "string", "maxLength": 40 },
+        "expirationDate": { "type": "string", "maxLength": 40 },
+        "responsiblePerson": { "type": "string", "maxLength": 120 },
+        "attachmentName": { "type": "string", "maxLength": 200 },
+        "status": {
+          "type": "string",
+          "enum": ["Not Submitted", "Submitted", "Under Review", "Approved", "Expiring Soon", "Expired", "Rejected"]
+        },
+        "notes": { "type": "string", "maxLength": 800 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["documentName", "issuingInstitution", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "TechnicalMeeting": {
+      "title": "TechnicalMeeting",
+      "description": "Technical meeting records, agenda, attendance, minutes, and decisions.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "meetingDate": { "type": "string", "maxLength": 40 },
+        "location": { "type": "string", "maxLength": 160 },
+        "chairperson": { "type": "string", "maxLength": 120 },
+        "participantsList": { "type": "string", "maxLength": 1500 },
+        "attendanceCount": { "type": "number" },
+        "agenda": { "type": "string", "maxLength": 2000 },
+        "minutes": { "type": "string", "maxLength": 4000 },
+        "decisions": { "type": "string", "maxLength": 2000 },
+        "followUpTasks": { "type": "string", "maxLength": 1500 },
+        "attachmentName": { "type": "string", "maxLength": 200 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "meetingDate", "createdBy", "createdAt", "updatedAt"]
+    },
+    "EquipmentItem": {
+      "title": "EquipmentItem",
+      "description": "Venue setup, boxing ring, and operational equipment inventory.",
+      "type": "object",
+      "properties": {
+        "equipmentName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 80 },
+        "quantityRequired": { "type": "number" },
+        "quantityAvailable": { "type": "number" },
+        "source": { "type": "string", "maxLength": 120 },
+        "responsiblePerson": { "type": "string", "maxLength": 120 },
+        "condition": {
+          "type": "string",
+          "enum": ["Excellent", "Good", "Needs Repair", "Damaged", "Pending"]
+        },
+        "inspectionStatus": {
+          "type": "string",
+          "enum": ["Not Inspected", "Passed", "Conditional", "Failed"]
+        },
+        "notes": { "type": "string", "maxLength": 600 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["equipmentName", "category", "quantityRequired", "quantityAvailable", "condition", "inspectionStatus", "createdBy", "createdAt", "updatedAt"]
+    },
+    "MedicalRecord": {
+      "title": "MedicalRecord",
+      "description": "Restricted medical examination, clearance, and readiness records.",
+      "type": "object",
+      "properties": {
+        "recordType": {
+          "type": "string",
+          "enum": ["Athlete Clearance", "Medical Team", "Ambulance", "Hospital Referral", "Safety Checklist"]
+        },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "subjectName": { "type": "string", "maxLength": 120 },
+        "status": {
+          "type": "string",
+          "enum": ["Cleared", "Pending", "Conditional", "Not Cleared", "Ready", "Standby"]
+        },
+        "examDate": { "type": "string", "maxLength": 40 },
+        "examinerName": { "type": "string", "maxLength": 120 },
+        "contact": { "type": "string", "maxLength": 80 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recordType", "title", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "IncidentReport": {
+      "title": "IncidentReport",
+      "description": "Restricted safety and medical incident report.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "incidentDate": { "type": "string", "maxLength": 40 },
+        "severity": { "type": "string", "enum": ["Low", "Moderate", "High", "Critical"] },
+        "involvedParty": { "type": "string", "maxLength": 120 },
+        "actionTaken": { "type": "string", "maxLength": 1000 },
+        "reportedBy": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["Open", "Monitoring", "Resolved"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "severity", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Sponsor": {
+      "title": "Sponsor",
+      "description": "Sponsorship and partnership agreement record.",
+      "type": "object",
+      "properties": {
+        "sponsorName": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "companyName": { "type": "string", "maxLength": 160 },
+        "contactPerson": { "type": "string", "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "email": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 80 },
+        "value": { "type": "number" },
+        "form": { "type": "string", "maxLength": 80 },
+        "agreementStatus": {
+          "type": "string",
+          "enum": ["Prospect", "Negotiation", "Signed", "Declined"]
+        },
+        "deliverables": { "type": "string", "maxLength": 800 },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["Unpaid", "Partial", "Paid", "In-Kind Fulfilled"]
+        },
+        "notes": { "type": "string", "maxLength": 600 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sponsorName", "value", "agreementStatus", "paymentStatus", "createdBy", "createdAt", "updatedAt"]
+    },
+    "BudgetItem": {
+      "title": "BudgetItem",
+      "description": "Planned event budget line item.",
+      "type": "object",
+      "properties": {
+        "category": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "quantity": { "type": "number" },
+        "unitPrice": { "type": "number" },
+        "totalBudget": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["category", "description", "quantity", "unitPrice", "totalBudget", "createdBy", "createdAt", "updatedAt"]
+    },
+    "FinancialTransaction": {
+      "title": "FinancialTransaction",
+      "description": "Recorded income or expense transaction.",
+      "type": "object",
+      "properties": {
+        "transactionDate": { "type": "string", "maxLength": 40 },
+        "type": { "type": "string", "enum": ["Income", "Expense"] },
+        "category": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "amount": { "type": "number" },
+        "paymentMethod": { "type": "string", "maxLength": 60 },
+        "recipient": { "type": "string", "maxLength": 140 },
+        "receiptRef": { "type": "string", "maxLength": 200 },
+        "recordedBy": { "type": "string", "maxLength": 120 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["transactionDate", "type", "category", "description", "amount", "createdBy", "createdAt", "updatedAt"]
+    },
+    "DocumentationItem": {
+      "title": "DocumentationItem",
+      "description": "Event photo/video documentation catalog entry.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 80 },
+        "mediaType": { "type": "string", "enum": ["Photo", "Video"] },
+        "caption": { "type": "string", "maxLength": 500 },
+        "captureDate": { "type": "string", "maxLength": 40 },
+        "mediaUrl": { "type": "string", "maxLength": 500 },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "uploadedBy": { "type": "string", "maxLength": 120 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "category", "mediaType", "createdBy", "createdAt", "updatedAt"]
+    },
+    "FinalReportDraft": {
+      "title": "FinalReportDraft",
+      "description": "Editable LPJ final event report narrative and sign-off fields.",
+      "type": "object",
+      "properties": {
+        "background": { "type": "string", "maxLength": 3000 },
+        "objectives": { "type": "string", "maxLength": 3000 },
+        "realization": { "type": "string", "maxLength": 3000 },
+        "evaluation": { "type": "string", "maxLength": 3000 },
+        "challengesSolutions": { "type": "string", "maxLength": 3000 },
+        "conclusions": { "type": "string", "maxLength": 2000 },
+        "recommendations": { "type": "string", "maxLength": 2000 },
+        "eventDirectorName": { "type": "string", "maxLength": 120 },
+        "committeeChairmanName": { "type": "string", "maxLength": 120 },
+        "secretaryName": { "type": "string", "maxLength": 120 },
+        "treasurerName": { "type": "string", "maxLength": 120 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["updatedBy", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Append-only administrative activity and audit log entry.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "module": { "type": "string", "maxLength": 60 },
+        "detail": { "type": "string", "maxLength": 400 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "module", "detail", "actorUid", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "User accounts and RBAC roles." },
+    "/events/{eventId}": { "schema": { "$ref": "#/entities/Event" }, "description": "Independent boxing event records." },
+    "/events/{eventId}/participants/{participantId}": { "schema": { "$ref": "#/entities/Participant" }, "description": "Public athlete roster." },
+    "/events/{eventId}/participants/{participantId}/private/info": { "schema": { "$ref": "#/entities/ParticipantPrivateInfo" }, "description": "Restricted athlete identity and emergency contacts." },
+    "/events/{eventId}/clubs/{clubId}": { "schema": { "$ref": "#/entities/Club" }, "description": "Registered boxing clubs." },
+    "/events/{eventId}/matches/{matchId}": { "schema": { "$ref": "#/entities/Match" }, "description": "Official fight card and match results." },
+    "/events/{eventId}/rundown/{itemId}": { "schema": { "$ref": "#/entities/RundownItem" }, "description": "Event schedule rundown items." },
+    "/events/{eventId}/committee/{memberId}": { "schema": { "$ref": "#/entities/CommitteeMember" }, "description": "Organizing committee structure." },
+    "/events/{eventId}/documents/{docId}": { "schema": { "$ref": "#/entities/DocumentRecord" }, "description": "15-category document repository." },
+    "/events/{eventId}/legal_documents/{docId}": { "schema": { "$ref": "#/entities/LegalDocument" }, "description": "Legal permits and expiration tracking." },
+    "/events/{eventId}/meetings/{meetingId}": { "schema": { "$ref": "#/entities/TechnicalMeeting" }, "description": "Technical meeting minutes." },
+    "/events/{eventId}/equipment/{itemId}": { "schema": { "$ref": "#/entities/EquipmentItem" }, "description": "Venue and equipment inventory." },
+    "/events/{eventId}/medical_records/{recordId}": { "schema": { "$ref": "#/entities/MedicalRecord" }, "description": "Restricted medical records." },
+    "/events/{eventId}/incidents/{incidentId}": { "schema": { "$ref": "#/entities/IncidentReport" }, "description": "Restricted safety incident reports." },
+    "/events/{eventId}/sponsors/{sponsorId}": { "schema": { "$ref": "#/entities/Sponsor" }, "description": "Sponsorship database." },
+    "/events/{eventId}/budgets/{budgetId}": { "schema": { "$ref": "#/entities/BudgetItem" }, "description": "Budget planning line items." },
+    "/events/{eventId}/transactions/{txId}": { "schema": { "$ref": "#/entities/FinancialTransaction" }, "description": "Financial transactions." },
+    "/events/{eventId}/documentation/{docId}": { "schema": { "$ref": "#/entities/DocumentationItem" }, "description": "Event documentation catalog." },
+    "/events/{eventId}/final_reports/{reportId}": { "schema": { "$ref": "#/entities/FinalReportDraft" }, "description": "Editable LPJ final report." },
+    "/events/{eventId}/audit_logs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Immutable event audit logs." }
+  }
+}

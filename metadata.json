@@ -1,0 +1,6 @@
+{
+  "name": "BRAWL Event Management System",
+  "description": "Internal sports event management platform for Brawl Boxing Camp to manage championships, athletes, fight cards, committee operations, compliance, medical safety, sponsorships, finances, and official reports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
